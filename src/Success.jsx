@@ -1,10 +1,11 @@
 import useAuth from "./useAuth.jsx";
 import { useEffect, useState } from "react";
-import { GoogleAuthProvider, linkWithPopup, unlink } from "firebase/auth";
+import { GoogleAuthProvider, unlink } from "firebase/auth";
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { Trans, useTranslation } from "react-i18next";
 import "./Commercial.css";
 import { PurpleLink } from "./PurpleLink.jsx";
+import keepGuestPurchase, { linkOrSignInWithGoogle } from "./keepGuestPurchase.js";
 
 const SuccessMessage = ({ purchaseType, product }) => {
   const { t } = useTranslation();
@@ -87,8 +88,7 @@ const SuccessMessage = ({ purchaseType, product }) => {
 const PleaseAuth = ({ user: firebaseUser }) => {
   const { t } = useTranslation();
   const handleLoginWithGoogle = () => {
-    const provider = new GoogleAuthProvider();
-    linkWithPopup(firebaseUser, provider)
+    keepGuestPurchase(() => linkOrSignInWithGoogle(firebaseUser))
       .then((result) => {
         window.location.href = "/";
       })

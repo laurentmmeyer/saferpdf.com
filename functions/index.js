@@ -1,6 +1,7 @@
 import { onRequest, onCall, HttpsError } from "firebase-functions/v2/https";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
+import { getAuth } from "firebase-admin/auth";
 import { defineSecret } from "firebase-functions/params";
 import Stripe from "stripe";
 import { randomUUID } from "crypto";
@@ -219,3 +220,24 @@ export const restoreSubscription = onCall(
     return { success: true };
   },
 );
+
+// A guest who pays while anonymous (Apple Pay hides their email, so restoreSubscription can't
+// find it) and then signs into another account loses the licence. The browser sends the guest's
+// ID token, proving it owns that uid; we move the licence like restoreSubscription does.
+export const claimAnonymousLicense = onCall({ cors: true }, async (req) => {
+  if (!req.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
+  const anon = await getAuth().verifyIdToken(String(req.data?.anonToken || "")).catch(() => null);
+  if (anon?.firebase?.sign_in_provider !== "anonymous") throw new HttpsError("invalid-argument", "Bad token.");
+  if (anon.uid === req.auth.uid) return { claimed: false };
+  const fromRef = db.collection("customers").doc(anon.uid);
+  const toRef = db.collection("customers").doc(req.auth.uid);
+  const claimed = await db.runTransaction(async (t) => {
+    const [from, to] = await Promise.all([t.get(fromRef), t.get(toRef)]);
+    if (!from.get("mode") || to.get("mode")) return false;  // nothing to move, or never overwrite a licence
+    t.set(toRef, { ...from.data(), restoredFrom: anon.uid });
+    t.delete(fromRef);
+    return true;
+  });
+  if (claimed) console.log(`claimAnonymousLicense: moved ${anon.uid} -> ${req.auth.uid}`);
+  return { claimed };
+});

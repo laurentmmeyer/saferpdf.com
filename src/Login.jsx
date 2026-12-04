@@ -10,6 +10,7 @@ import {
 } from "firebase/auth";
 import { Trans, useTranslation } from "react-i18next";
 import "./Commercial.css";
+import keepGuestPurchase from "./keepGuestPurchase.js";
 
 const STORED_EMAIL_KEY = "saferpdf_signin_email";
 
@@ -35,7 +36,7 @@ const Login = () => {
       setCompleting(false);
       return;
     }
-    signInWithEmailLink(auth, storedEmail, window.location.href)
+    keepGuestPurchase(() => signInWithEmailLink(auth, storedEmail, window.location.href))
       .then(() => {
         window.localStorage.removeItem(STORED_EMAIL_KEY);
         window.location.href = "/success";
@@ -47,9 +48,9 @@ const Login = () => {
   }, []);
 
   const loginWithGoogle = () => {
-    signInWithPopup(getAuth(), new GoogleAuthProvider()).then(
-      () => (window.location.href = "/success"),
-    );
+    keepGuestPurchase(() => signInWithPopup(getAuth(), new GoogleAuthProvider()))
+      .then(() => (window.location.href = "/success"))
+      .catch((err) => setError(err.message));
   };
 
   const sendEmailLink = async (e) => {
